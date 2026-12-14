@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum OrderChannel {
+  DELIVERY
+  PICKUP
+}
+
+enum PaymentMethod {
+  PIX
+  CREDIT_CARD
+  DEBIT_CARD
+  CASH
+  IFOOD
+}
+
+enum ExpenseCategory {
+  SUPPLIER_PURCHASE
+  PAYROLL
+  FIXED_COST
+  DELIVERY_FEE
+  TAX_MEI
+  OWNER_DRAW
+  OTHER
+}
+
+enum ImportItemStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum ImportItemType {
+  SALE
+  PURCHASE
+  EXPENSE
+  PRICE_UPDATE
+  UNKNOWN
+}
+
+model User {
+  id                  String   @id @default(uuid())
+  name                String
+  email               String   @unique
+  passwordHash        String   @map("password_hash")
+  role                Role     @default(STAFF)
+  active              Boolean  @default(true)
+  // Permissões granulares gerenciadas pela Admin (Dona)
+  canRegisterSale     Boolean  @default(true) @map("can_register_sale")
+  canRegisterPurchase Boolean  @default(false) @map("can_register_purchase")
+  canViewStock        Boolean  @default(true) @map("can_view_stock")
+  canManageCatalog    Boolean  @default(false) @map("can_manage_catalog")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  sales        Sale[]
+  stockEntries StockEntry[]
+  expenses     Expense[]
+  importJobs   WhatsappImportBatch[]
+
+  @@map("users")
+}
+
+model Product {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  category     String   // Cerveja, Destilado, Combo, Gelo, Energetico, Refrigerante
+  unitsPerPack Int      @default(1) @map("units_per_pack")
+  costPrice    Float    @map("cost_price")
+  salePrice    Float    @map("sale_price")
+  stockQty     Int      @default(0) @map("stock_qty")
+  minStock     Int      @default(12) @map("min_stock")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  saleItems    SaleItem[]
+  stockEntries StockEntry[]
+
+  @@map("products")
+}
+
+model Sale {
+  id            String        @id @default(uuid())
+  channel       OrderChannel  @default(DELIVERY)
+  paymentMethod PaymentMethod @default(PIX) @map("payment_method")
+  customerName  String?       @map("customer_name")
+  grossAmount   Float         @map("gross_amount")
+  deliveryFee   Float         @default(0) @map("delivery_fee")
+  paymentFee    Float         @default(0) @map("payment_fee")
+  totalCost     Float         @default(0) @map("total_cost")
+  netProfit     Float         @default(0) @map("net_profit")
+  source        String        @default("APP") // APP | WHATSAPP_IMPORT
+  notes         String?
+  occurredAt    DateTime      @default(now()) @map("occurred_at")
+  createdById   String        @map("created_by_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  createdBy User       @relation(fields: [createdById], references: [id])
+  items     SaleItem[]
+
+  @@index([occurredAt])
+  @@map("sales")
+}
+
+model SaleItem {
+  id        String @id @default(uuid())
+  saleId    String @map("sale_id")
+  productId String @map("product_id")
+  quantity  Int
+  unitPrice Float  @map("unit_price")
+  unitCost  Float  @map("unit_cost")
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("sale_items")
+}
+
+model StockEntry {
+  id            String   @id @default(uuid())
+  productId     String   @map("product_id")
+  packsQty      Int      @default(0) @map("packs_qty")
+  unitsAdded    Int      @map("units_added")
+  unitCostPaid  Float    @map("unit_cost_paid")
+  totalPaid     Float    @map("total_paid")
+  supplierName  String?  @map("supplier_name")
+  source        String   @default("APP")
+  occurredAt    DateTime @default(now()) @map("occurred_at")
+  createdById   String   @map("created_by_id")
+
+  product   Product @relation(fields: [productId], references: [id])
+  createdBy User    @relation(fields: [createdById], references: [id])
+
+  @@index([occurredAt])
+  @@map("stock_entries")
+}
+
+model Expense {
+  id          String          @id @default(uuid())
+  category    ExpenseCategory
+  description String
+  amount      Float
+  isPersonal  Boolean         @default(false) @map("is_personal") // Separação Empresa x Bolso da Dona
+  paid        Boolean         @default(true)
+  dueDate     DateTime?       @map("due_date")
+  occurredAt  DateTime        @default(now()) @map("occurred_at")
+  source      String          @default("APP")
+  createdById String          @map("created_by_id")
+
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@index([category, occurredAt])
+  @@map("expenses")
+}
+
+model WhatsappImportBatch {
+  id           String   @id @default(uuid())
+  filename     String
+  providerUsed String   @map("provider_used") // gemini | openai | heuristic
+  totalLines   Int      @map("total_lines")
+  createdById  String   @map("created_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  createdBy User                    @relation(fields: [createdById], references: [id])
+  items     WhatsappExtractedItem[]
+
+  @@map("whatsapp_import_batches")
+}
+
+model WhatsappExtractedItem {
+  id          String           @id @default(uuid())
+  batchId     String           @map("batch_id")
+  rawLine     String           @map("raw_line")
+  sender      String?
+  messageDate DateTime?        @map("message_date")
+  itemType    ImportItemType   @map("item_type")
+  productName String?          @map("product_name")
+  quantity    Int?
+  amount      Float?
+  channel     OrderChannel?
+  category    ExpenseCategory?
+  confidence  Float            @default(0.8)
+  summary     String
+  status      ImportItemStatus @default(PENDING_REVIEW)
+
+  batch WhatsappImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, status])
+  @@map("whatsapp_extracted_items")
+}

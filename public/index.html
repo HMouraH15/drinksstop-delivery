@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<title>Drinksstop Delivery — Gestão Inteligente de Adega com IA</title>
+<style>
+:root {
+  --bg: #0f0b1a;
+  --elev: #1a132c;
+  --card: #22193a;
+  --soft: #2e234d;
+  --border: #3d2f63;
+  --text: #f8fafc;
+  --muted: #a5b4fc;
+  --primary: #ec4899;
+  --primary2: #8b5cf6;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--text); padding-bottom: 84px; }
+header {
+  position: sticky; top: 0; z-index: 50; background: var(--elev);
+  border-bottom: 1px solid var(--border); padding: 12px 16px;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.brand { font-weight: 900; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+.badge { font-size: .72rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(236,72,153,.18); color: var(--primary); }
+main { max-width: 720px; margin: 0 auto; padding: 14px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kpi { background: var(--elev); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+.kpi-lbl { font-size: .72rem; color: var(--muted); text-transform: uppercase; font-weight: 800; }
+.kpi-val { font-size: 1.35rem; font-weight: 900; margin-top: 4px; }
+input, select, textarea {
+  width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--elev); color: var(--text); font-size: .95rem; margin: 6px 0 12px; font-family: inherit;
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 13px 16px; border-radius: 14px; border: none; font-weight: 800;
+  font-size: .95rem; cursor: pointer; min-height: 46px; width: 100%;
+}
+.btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary2)); color: #fff; }
+.btn-sec { background: var(--soft); color: var(--text); border: 1px solid var(--border); }
+.btn-ok { background: var(--success); color: #052e16; }
+.btn-sm { width: auto; min-height: 36px; padding: 7px 12px; font-size: .82rem; }
+.pbar { height: 10px; background: var(--soft); border-radius: 999px; overflow: hidden; margin: 8px 0; }
+.pbar > div { height: 100%; background: linear-gradient(90deg, var(--success), var(--warning)); }
+.bnav {
+  position: fixed; bottom: 0; left: 0; right: 0; background: var(--elev);
+  border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 6px 4px; z-index: 50;
+}
+.bnav button {
+  background: none; border: none; color: var(--muted); font-weight: 700; font-size: .7rem;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 8px; border-radius: 12px; cursor: pointer;
+}
+.bnav button.active { color: var(--primary); background: rgba(236,72,153,.14); }
+.bnav span { font-size: 1.2rem; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: none; }
+.alert { padding: 12px; border-radius: 12px; font-size: .88rem; margin: 10px 0; background: rgba(52,211,153,.12); border-left: 4px solid var(--success); }
+.alert.warn { background: rgba(251,191,36,.12); border-left-color: var(--warning); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">🍾 Drinksstop Delivery <span class="badge" id="roleBadge">Offline</span></div>
+  <button class="btn btn-sec btn-sm" id="logoutBtn" style="display:none;" onclick="logout()">Sair</button>
+</header>
+
+<main id="app"></main>
+
+<nav class="bnav" id="bnav" style="display:none;">
+  <button data-t="owner" onclick="nav('owner')"><span>💰</span>Painel</button>
+  <button data-t="sell" onclick="nav('sell')"><span>🛵</span>Vender</button>
+  <button data-t="stock" onclick="nav('stock')"><span>📦</span>Estoque</button>
+  <button data-t="whatsapp" onclick="nav('whatsapp')"><span>🤖</span>WhatsApp</button>
+  <button data-t="mentor" onclick="nav('mentor')"><span>🧠</span>Mentora</button>
+</nav>
+
+<script>
+const TOKEN_KEY = 'drinksstop_token';
+const USER_KEY = 'drinksstop_user';
+let tab = 'owner';
+let authMode = 'login';
+let lastBatch = null;
+
+function token() { return localStorage.getItem(TOKEN_KEY); }
+function user() { try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); } catch { return null; } }
+function fmt(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+  if (token()) headers.Authorization = 'Bearer ' + token();
+  const r = await fetch('/api' + path, { ...opts, headers });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(Array.isArray(d.message) ? d.message.join(', ') : (d.message || 'Erro HTTP ' + r.status));
+  return d;
+}
+
+function logout() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  boot();
+}
+
+function nav(t) {
+  tab = t;
+  document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('active', b.dataset.t === t));
+  renderTab();
+}
+
+function renderAuth() {
+  const isSetup = authMode === 'setup';
+  document.getElementById('bnav').style.display = 'none';
+  document.getElementById('logoutBtn').style.display = 'none';
+  document.getElementById('roleBadge').textContent = 'Login';
+  document.getElementById('app').innerHTML = `
+    <div class="card" style="margin-top:24px;">
+      <h1 style="margin:0 0 6px;font-size:1.4rem;">🍾 Drinksstop Delivery</h1>
+      <p style="margin:0 0 16px;color:var(--muted);font-size:.9rem;">${isSetup ? 'Primeiro acesso: crie a conta Admin (Dona da Adega).' : 'Entre com seu e-mail e senha (Dona ou Equipe).'}</p>
+      ${isSetup ? '<label>Nome da Dona</label><input id="aName" placeholder="Ex: Maria (Drinksstop)">' : ''}
+      <label>E-mail</label><input id="aEmail" type="email" placeholder="dona@drinksstop.com.br">
+      <label>Senha</label><input id="aPass" type="password" placeholder="••••••">
+      <div id="aErr" style="color:var(--danger);font-weight:700;font-size:.86rem;margin-bottom:10px;"></div>
+      <button class="btn btn-primary" onclick="submitAuth()">${isSetup ? 'Criar Conta Admin' : 'Entrar'}</button>
+      <button class="btn btn-sec" style="margin-top:8px;" onclick="authMode='${isSetup?'login':'setup'}';renderAuth()">${isSetup ? 'Já tenho conta' : 'Primeiro acesso (Criar Admin)'}</button>
+    </div>
+  `;
+}
+
+async function submitAuth() {
+  const err = document.getElementById('aErr'); err.textContent = '';
+  try {
+    const email = document.getElementById('aEmail').value.trim();
+    const password = document.getElementById('aPass').value;
+    const body = authMode === 'setup' ? { name: document.getElementById('aName').value.trim(), email, password } : { email, password };
+    const res = await api(authMode === 'setup' ? '/auth/setup-admin' : '/auth/login', { method: 'POST', body: JSON.stringify(body) });
+    localStorage.setItem(TOKEN_KEY, res.accessToken);
+    localStorage.setItem(USER_KEY, JSON.stringify(res.user));
+    boot();
+  } catch (e) { err.textContent = e.message; }
+}
+
+async function renderTab() {
+  const u = user();
+  const el = document.getElementById('app');
+  if (tab === 'owner') {
+    if (u.role !== 'ADMIN') { tab = 'sell'; return nav('sell'); }
+    el.innerHTML = '<div class="card">Carregando seu painel financeiro...</div>';
+    try {
+      const d = await api('/finance/owner-dashboard');
+      el.innerHTML = `
+        <div class="card">
+          <h2 style="margin:0 0 10px;font-size:1.1rem;">💰 Braço Direito da Dona (${d.period})</h2>
+          <div class="grid-2">
+            <div class="kpi"><div class="kpi-lbl">Faturamento Mês</div><div class="kpi-val">${fmt(d.summary.grossRevenue)}</div></div>
+            <div class="kpi"><div class="kpi-lbl">Lucro Líquido Real</div><div class="kpi-val" style="color:var(--success);">${fmt(d.summary.realNetProfit)}</div></div>
+            <div class="kpi"><div class="kpi-lbl">Reinvestir Estoque</div><div class="kpi-val" style="color:var(--warning);">${fmt(d.pocketSeparation.recommendedReinvestment)}</div></div>
+            <div class="kpi"><div class="kpi-lbl">Seguro p/ Seu Bolso</div><div class="kpi-val" style="color:var(--primary);">${fmt(d.pocketSeparation.remainingSafeWithdraw)}</div></div>
+          </div>
+          <div class="alert ${d.pocketSeparation.remainingSafeWithdraw < 0 ? 'warn' : ''}">${d.pocketSeparation.alert}</div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 6px;font-size:1rem;">🧾 Controle MEI (Teto R$ 81.000/ano)</h3>
+          <div style="font-size:.86rem;color:var(--muted);">Faturado no ano: <b>${fmt(d.meiCompliance.yearGrossRevenue)}</b> (${d.meiCompliance.meiUsagePct}%) · DAS estimado: <b>${fmt(d.meiCompliance.monthlyDasEstimate)}/mês</b></div>
+          <div class="pbar"><div style="width:${Math.min(100, d.meiCompliance.meiUsagePct)}%"></div></div>
+          <div style="font-size:.86rem;">${d.meiCompliance.guidance}</div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px;font-size:1rem;">🧮 Precificador Rápido</h3>
+          <div class="grid-2">
+            <div><label>Preço Fardo (R$)</label><input id="pPack" type="number" step="0.01" value="62.40"></div>
+            <div><label>Unidades/Fardo</label><input id="pUnits" type="number" value="12"></div>
+          </div>
+          <button class="btn btn-sec" onclick="calcPrice()">Calcular Preço Ideal</button>
+          <div id="pRes" style="margin-top:8px;font-size:.88rem;"></div>
+        </div>
+      `;
+    } catch (e) { el.innerHTML = `<div class="card" style="color:var(--danger);">${e.message}</div>`; }
+  } else if (tab === 'sell') {
+    const prods = await api('/inventory/products').catch(() => []);
+    el.innerHTML = `
+      <div class="card">
+        <h2 style="margin:0 0 10px;font-size:1.1rem;">🛵 Registrar Venda Rápida</h2>
+        <label>Canal</label>
+        <select id="sChan"><option value="DELIVERY">🛵 Delivery (Entrega)</option><option value="PICKUP">🛍️ Retirada no local</option></select>
+        <label>Forma de Pagamento</label>
+        <select id="sPay"><option value="PIX">PIX (0% taxa)</option><option value="CASH">Dinheiro</option><option value="DEBIT_CARD">Débito</option><option value="CREDIT_CARD">Crédito</option><option value="IFOOD">iFood</option></select>
+        <label>Bebida / Combo</label>
+        <select id="sProd">${prods.map(p => `<option value="${p.id}">${p.name} — ${fmt(p.salePrice)} (est: ${p.stockQty})</option>`).join('')}</select>
+        <div class="grid-2">
+          <div><label>Quantidade</label><input id="sQty" type="number" value="1" min="1"></div>
+          <div><label>Taxa Entrega (R$)</label><input id="sFee" type="number" step="0.5" value="7"></div>
+        </div>
+        <button class="btn btn-primary" onclick="doSale()">Confirmar Venda ✓</button>
+        <div id="sMsg" style="margin-top:10px;font-weight:700;"></div>
+      </div>
+    `;
+  } else if (tab === 'stock') {
+    const prods = await api('/inventory/products').catch(() => []);
+    el.innerHTML = `
+      <div class="card">
+        <h2 style="margin:0 0 10px;font-size:1.1rem;">📦 Estoque Atual (${prods.length} itens)</h2>
+        ${prods.length ? prods.map(p => `<div class="row"><div><b>${p.name}</b><div style="font-size:.8rem;color:var(--muted);">${p.category} · Venda: ${fmt(p.salePrice)}</div></div><div style="text-align:right;font-weight:900;color:${p.lowStock?'var(--danger)':'var(--success)'};">${p.stockQty} un ${p.lowStock?'⚠️':''}</div></div>`).join('') : '<p style="color:var(--muted);">Nenhum produto cadastrado ainda. Importe do WhatsApp ou cadastre abaixo!</p>'}
+      </div>
+      ${u.role === 'ADMIN' || u.canManageCatalog ? `
+      <div class="card">
+        <h3 style="margin:0 0 8px;">➕ Cadastrar Bebida / Combo</h3>
+        <input id="nName" placeholder="Ex: Heineken Long Neck 330ml">
+        <input id="nCat" placeholder="Categoria (Cerveja, Combo, Destilado)" value="Cerveja">
+        <div class="grid-2">
+          <div><label>Custo Unit. (R$)</label><input id="nCost" type="number" step="0.01" value="5.20"></div>
+          <div><label>Preço Venda (R$)</label><input id="nSale" type="number" step="0.01" value="9.50"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addProd()">Salvar Produto</button>
+      </div>` : ''}
+    `;
+  } else if (tab === 'whatsapp') {
+    el.innerHTML = `
+      <div class="card">
+        <h2 style="margin:0 0 6px;font-size:1.1rem;">🤖 Migrar Histórico do Grupo do WhatsApp com IA</h2>
+        <p style="font-size:.86rem;color:var(--muted);margin:0 0 10px;">Cole a conversa exportada (.txt) do grupo da adega para a IA extrair vendas, compras, preços, pagamentos e retiradas automaticamente!</p>
+        <textarea id="waTxt" rows="7" placeholder="10/12/2026 19:22 - Camila: Venda delivery: 6 long neck Heineken saiu por R$ 57,00 pix recebido"></textarea>
+        <div class="grid-2">
+          <button class="btn btn-sec" onclick="loadSampleWa()">📄 Carregar Exemplo</button>
+          <button class="btn btn-primary" onclick="analyzeWa()">✨ Analisar com IA</button>
+        </div>
+      </div>
+      <div id="waRes"></div>
+    `;
+    if (lastBatch) renderWaBatch();
+  } else if (tab === 'mentor') {
+    el.innerHTML = '<div class="card">Consultando sua Mentora de Negócios IA...</div>';
+    try {
+      const [adv, team] = await Promise.all([api('/ai-advisor/ask', { method: 'POST', body: '{}' }), api('/auth/team')]);
+      el.innerHTML = `
+        <div class="card">
+          <h2 style="margin:0 0 8px;font-size:1.1rem;">🧠 Mentora de Negócios Drinksstop</h2>
+          ${adv.actionPlan.map(a => `<div class="alert">${a}</div>`).join('')}
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px;font-size:1rem;">📋 Regras de Ouro para Crescer (Iniciante)</h3>
+          <ul style="padding-left:18px;font-size:.88rem;line-height:1.5;">${adv.beginnerChecklist.map(c => `<li style="margin-bottom:6px;">${c}</li>`).join('')}</ul>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px;font-size:1rem;">👥 Equipe & Acessos (${team.length})</h3>
+          ${team.map(m => `<div class="row"><div><b>${m.name}</b> <span class="badge">${m.role}</span><div style="font-size:.78rem;color:var(--muted);">${m.email}</div></div><div>${m.active?'🟢 Ativa':'🔴 Bloqueada'}</div></div>`).join('')}
+        </div>
+      `;
+    } catch (e) { el.innerHTML = `<div class="card" style="color:var(--danger);">${e.message}</div>`; }
+  }
+}
+
+async function calcPrice() {
+  const r = await api('/finance/pricing-simulator', {
+    method: 'POST',
+    body: JSON.stringify({ packCost: Number(document.getElementById('pPack').value), unitsPerPack: Number(document.getElementById('pUnits').value) })
+  });
+  document.getElementById('pRes').innerHTML = `<div class="alert">${r.tip}</div>`;
+}
+
+async function doSale() {
+  const msg = document.getElementById('sMsg');
+  try {
+    await api('/inventory/sales', {
+      method: 'POST',
+      body: JSON.stringify({
+        channel: document.getElementById('sChan').value,
+        paymentMethod: document.getElementById('sPay').value,
+        deliveryFee: Number(document.getElementById('sFee').value),
+        items: [{ productId: document.getElementById('sProd').value, quantity: Number(document.getElementById('sQty').value) }]
+      })
+    });
+    msg.style.color = 'var(--success)'; msg.textContent = '✅ Venda registrada e estoque atualizado!';
+  } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = e.message; }
+}
+
+async function addProd() {
+  await api('/inventory/products', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: document.getElementById('nName').value,
+      category: document.getElementById('nCat').value,
+      costPrice: Number(document.getElementById('nCost').value),
+      salePrice: Number(document.getElementById('nSale').value),
+      stockQty: 24, unitsPerPack: 12
+    })
+  });
+  renderTab();
+}
+
+function loadSampleWa() {
+  document.getElementById('waTxt').value = `10/12/2026 14:10 - Dona Drinksstop: Meninas, chegou compra da distribuidora: 24 long neck Heineken Long Neck por R$ 124,80
+10/12/2026 16:00 - Dona Drinksstop: Tabela nova: Heineken Long Neck tá saindo a R$ 9,50 cada
+10/12/2026 19:22 - Camila: Venda delivery: 6 long neck Heineken Long Neck saiu por R$ 57,00 pix recebido
+10/12/2026 22:10 - Dona Drinksstop: Paguei a diária da Camila R$ 120,00
+10/12/2026 22:20 - Dona Drinksstop: Retirei pra mim pro meu bolso R$ 150,00`;
+}
+
+async function analyzeWa() {
+  lastBatch = await api('/whatsapp-import/analyze', {
+    method: 'POST',
+    body: JSON.stringify({ filename: 'grupo-drinksstop.txt', content: document.getElementById('waTxt').value })
+  });
+  renderWaBatch();
+}
+
+function renderWaBatch() {
+  const box = document.getElementById('waRes');
+  if (!box || !lastBatch) return;
+  box.innerHTML = `
+    <div class="card">
+      <h3 style="margin:0 0 8px;">🔍 Revisão Antes de Migrar (${lastBatch.items.length} eventos · motor: ${lastBatch.providerUsed})</h3>
+      ${lastBatch.items.map(i => `<div class="row"><div><span class="badge">${i.itemType}</span> <b>${i.summary}</b></div></div>`).join('')}
+      <button class="btn btn-ok" style="margin-top:12px;" onclick="commitWa()">✅ Aprovar e Migrar Tudo para a Adega</button>
+    </div>
+  `;
+}
+
+async function commitWa() {
+  const res = await api(`/whatsapp-import/${lastBatch.id}/commit`, { method: 'POST', body: JSON.stringify({ approveAllPending: true }) });
+  alert(`🎉 Migração concluída! ${res.migratedTotal} registros importados (Vendas: ${res.salesCreated}, Compras: ${res.purchasesCreated}, Despesas: ${res.expensesCreated}).`);
+  lastBatch = null;
+  nav('owner');
+}
+
+function boot() {
+  const u = user();
+  if (!token() || !u) return renderAuth();
+  document.getElementById('bnav').style.display = 'flex';
+  document.getElementById('logoutBtn').style.display = 'inline-flex';
+  document.getElementById('roleBadge').textContent = u.role === 'ADMIN' ? '👑 Dona' : '👩🏽‍💼 Equipe';
+  nav(u.role === 'ADMIN' ? 'owner' : 'sell');
+}
+boot();
+</script>
+</body>
+</html>

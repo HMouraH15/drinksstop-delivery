@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: drinksstop-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: drinksstop
+      POSTGRES_PASSWORD: drinksstop_dev_pass
+      POSTGRES_DB: drinksstop_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - drinksstop_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drinksstop -d drinksstop_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: drinksstop-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://drinksstop:drinksstop_dev_pass@postgres:5432/drinksstop_db?schema=public
+      JWT_SECRET: drinksstop-dev-secret-change-me
+      AI_PROVIDER: auto
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ports:
+      - "3001:3001"
+
+volumes:
+  drinksstop_pgdata:

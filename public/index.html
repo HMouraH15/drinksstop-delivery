@@ -35,10 +35,13 @@ main { max-width: 720px; margin: 0 auto; padding: 14px; }
 .kpi { background: var(--elev); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
 .kpi-lbl { font-size: .72rem; color: var(--muted); text-transform: uppercase; font-weight: 800; }
 .kpi-val { font-size: 1.35rem; font-weight: 900; margin-top: 4px; }
+label { font-size: .82rem; font-weight: 700; color: var(--muted); }
 input, select, textarea {
   width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
-  background: var(--elev); color: var(--text); font-size: .95rem; margin: 6px 0 12px; font-family: inherit;
+  background: var(--elev); color: var(--text); font-size: .95rem; margin: 4px 0 10px; font-family: inherit;
 }
+.chk { display: flex; align-items: center; gap: 8px; font-size: .88rem; margin: 6px 0; cursor: pointer; }
+.chk input { width: 18px; height: 18px; margin: 0; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 13px 16px; border-radius: 14px; border: none; font-weight: 800;
@@ -47,7 +50,8 @@ input, select, textarea {
 .btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary2)); color: #fff; }
 .btn-sec { background: var(--soft); color: var(--text); border: 1px solid var(--border); }
 .btn-ok { background: var(--success); color: #052e16; }
-.btn-sm { width: auto; min-height: 36px; padding: 7px 12px; font-size: .82rem; }
+.btn-danger { background: var(--danger); color: #450a0a; }
+.btn-sm { width: auto; min-height: 34px; padding: 6px 11px; font-size: .78rem; }
 .pbar { height: 10px; background: var(--soft); border-radius: 999px; overflow: hidden; margin: 8px 0; }
 .pbar > div { height: 100%; background: linear-gradient(90deg, var(--success), var(--warning)); }
 .bnav {
@@ -68,7 +72,7 @@ input, select, textarea {
 </head>
 <body>
 <header>
-  <div class="brand">🍾 Drinksstop Delivery <span class="badge" id="roleBadge">Offline</span></div>
+  <div class="brand">🍾 Drinksstop Delivery <span class="badge" id="roleBadge">Login</span></div>
   <button class="btn btn-sec btn-sm" id="logoutBtn" style="display:none;" onclick="logout()">Sair</button>
 </header>
 
@@ -102,12 +106,7 @@ async function api(path, opts = {}) {
   return d;
 }
 
-function logout() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-  boot();
-}
-
+function logout() { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); boot(); }
 function nav(t) {
   tab = t;
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('active', b.dataset.t === t));
@@ -123,7 +122,7 @@ function renderAuth() {
     <div class="card" style="margin-top:24px;">
       <h1 style="margin:0 0 6px;font-size:1.4rem;">🍾 Drinksstop Delivery</h1>
       <p style="margin:0 0 16px;color:var(--muted);font-size:.9rem;">${isSetup ? 'Primeiro acesso: crie a conta Admin (Dona da Adega).' : 'Entre com seu e-mail e senha (Dona ou Equipe).'}</p>
-      ${isSetup ? '<label>Nome da Dona</label><input id="aName" placeholder="Ex: Maria (Drinksstop)">' : ''}
+      ${isSetup ? '<label>Nome da Dona</label><input id="aName" placeholder="Ex: Dona Drinksstop">' : ''}
       <label>E-mail</label><input id="aEmail" type="email" placeholder="dona@drinksstop.com.br">
       <label>Senha</label><input id="aPass" type="password" placeholder="••••••">
       <div id="aErr" style="color:var(--danger);font-weight:700;font-size:.86rem;margin-bottom:10px;"></div>
@@ -149,9 +148,10 @@ async function submitAuth() {
 async function renderTab() {
   const u = user();
   const el = document.getElementById('app');
+
   if (tab === 'owner') {
     if (u.role !== 'ADMIN') { tab = 'sell'; return nav('sell'); }
-    el.innerHTML = '<div class="card">Carregando seu painel financeiro...</div>';
+    el.innerHTML = '<div class="card">Carregando painel financeiro...</div>';
     try {
       const d = await api('/finance/owner-dashboard');
       el.innerHTML = `
@@ -164,6 +164,19 @@ async function renderTab() {
             <div class="kpi"><div class="kpi-lbl">Seguro p/ Seu Bolso</div><div class="kpi-val" style="color:var(--primary);">${fmt(d.pocketSeparation.remainingSafeWithdraw)}</div></div>
           </div>
           <div class="alert ${d.pocketSeparation.remainingSafeWithdraw < 0 ? 'warn' : ''}">${d.pocketSeparation.alert}</div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px;font-size:1rem;">💸 Lançar Despesa / Diária / Retirada pro Bolso</h3>
+          <select id="eCat">
+            <option value="PAYROLL">👩‍💼 Pagamento Funcionária / Motoboy</option>
+            <option value="OWNER_DRAW">👛 Retirada Pessoal (Meu Bolso / Pró-labore)</option>
+            <option value="FIXED_COST">💡 Custo Fixo (Luz / Aluguel / Gelo)</option>
+            <option value="TAX_MEI">🧾 Imposto / Guia DAS MEI</option>
+            <option value="OTHER">📦 Outra Despesa</option>
+          </select>
+          <input id="eDesc" placeholder="Descrição (ex: Diária sábado Camila)">
+          <input id="eAmt" type="number" step="0.01" placeholder="Valor (R$)">
+          <button class="btn btn-primary" onclick="addExpense()">Registrar Lançamento ✓</button>
         </div>
         <div class="card">
           <h3 style="margin:0 0 6px;font-size:1rem;">🧾 Controle MEI (Teto R$ 81.000/ano)</h3>
@@ -184,6 +197,7 @@ async function renderTab() {
     } catch (e) { el.innerHTML = `<div class="card" style="color:var(--danger);">${e.message}</div>`; }
   } else if (tab === 'sell') {
     const prods = await api('/inventory/products').catch(() => []);
+    const sales = await api('/inventory/sales').catch(() => []);
     el.innerHTML = `
       <div class="card">
         <h2 style="margin:0 0 10px;font-size:1.1rem;">🛵 Registrar Venda Rápida</h2>
@@ -200,19 +214,37 @@ async function renderTab() {
         <button class="btn btn-primary" onclick="doSale()">Confirmar Venda ✓</button>
         <div id="sMsg" style="margin-top:10px;font-weight:700;"></div>
       </div>
+      <div class="card">
+        <h3 style="margin:0 0 8px;font-size:1rem;">🧾 Últimos Pedidos (${sales.length})</h3>
+        ${sales.slice(0, 8).map(s => `<div class="row"><div><b>${s.channel === 'DELIVERY' ? '🛵 Delivery' : '🛍️ Retirada'} · ${s.paymentMethod}</b><div style="font-size:.78rem;color:var(--muted);">${(s.items||[]).map(i=>i.quantity+'x '+(i.product?.name||'')).join(', ')}</div></div><div style="font-weight:900;color:var(--success);">${fmt(s.grossAmount)}</div></div>`).join('') || '<p style="color:var(--muted);font-size:.86rem;">Nenhuma venda lançada ainda.</p>'}
+      </div>
     `;
   } else if (tab === 'stock') {
     const prods = await api('/inventory/products').catch(() => []);
     el.innerHTML = `
       <div class="card">
         <h2 style="margin:0 0 10px;font-size:1.1rem;">📦 Estoque Atual (${prods.length} itens)</h2>
-        ${prods.length ? prods.map(p => `<div class="row"><div><b>${p.name}</b><div style="font-size:.8rem;color:var(--muted);">${p.category} · Venda: ${fmt(p.salePrice)}</div></div><div style="text-align:right;font-weight:900;color:${p.lowStock?'var(--danger)':'var(--success)'};">${p.stockQty} un ${p.lowStock?'⚠️':''}</div></div>`).join('') : '<p style="color:var(--muted);">Nenhum produto cadastrado ainda. Importe do WhatsApp ou cadastre abaixo!</p>'}
+        ${prods.length ? prods.map(p => `<div class="row"><div><b>${p.name}</b><div style="font-size:.8rem;color:var(--muted);">${p.category} · Venda: ${fmt(p.salePrice)} ${p.marginPct !== undefined ? `· Margem: ${p.marginPct}%` : ''}</div></div><div style="text-align:right;font-weight:900;color:${p.lowStock?'var(--danger)':'var(--success)'};">${p.stockQty} un ${p.lowStock?'⚠️':''}</div></div>`).join('') : '<p style="color:var(--muted);">Nenhum produto cadastrado ainda. Importe do WhatsApp ou cadastre abaixo!</p>'}
       </div>
+      ${(u.role === 'ADMIN' || u.canRegisterPurchase) && prods.length ? `
+      <div class="card">
+        <h3 style="margin:0 0 8px;font-size:1rem;">🚛 Entrada de Mercadoria (Compra de Fornecedor)</h3>
+        <select id="inProd">${prods.map(p => `<option value="${p.id}">${p.name} (${p.unitsPerPack} un/fardo)</option>`).join('')}</select>
+        <div class="grid-2">
+          <div><label>Qtd Fardos</label><input id="inPacks" type="number" value="2" min="0"></div>
+          <div><label>Total Pago (R$)</label><input id="inPaid" type="number" step="0.01" value="124.80"></div>
+        </div>
+        <input id="inSup" placeholder="Fornecedor (opcional)">
+        <button class="btn btn-ok" onclick="addEntry()">Dar Entrada no Estoque ✓</button>
+      </div>` : ''}
       ${u.role === 'ADMIN' || u.canManageCatalog ? `
       <div class="card">
-        <h3 style="margin:0 0 8px;">➕ Cadastrar Bebida / Combo</h3>
+        <h3 style="margin:0 0 8px;font-size:1rem;">➕ Cadastrar Bebida / Combo</h3>
         <input id="nName" placeholder="Ex: Heineken Long Neck 330ml">
-        <input id="nCat" placeholder="Categoria (Cerveja, Combo, Destilado)" value="Cerveja">
+        <div class="grid-2">
+          <input id="nCat" placeholder="Categoria" value="Cerveja">
+          <input id="nPack" type="number" placeholder="Un/Fardo" value="12">
+        </div>
         <div class="grid-2">
           <div><label>Custo Unit. (R$)</label><input id="nCost" type="number" step="0.01" value="5.20"></div>
           <div><label>Preço Venda (R$)</label><input id="nSale" type="number" step="0.01" value="9.50"></div>
@@ -221,11 +253,13 @@ async function renderTab() {
       </div>` : ''}
     `;
   } else if (tab === 'whatsapp') {
+    if (u.role !== 'ADMIN') { el.innerHTML = '<div class="card">Recurso exclusivo da Dona (Admin).</div>'; return; }
     el.innerHTML = `
       <div class="card">
         <h2 style="margin:0 0 6px;font-size:1.1rem;">🤖 Migrar Histórico do Grupo do WhatsApp com IA</h2>
-        <p style="font-size:.86rem;color:var(--muted);margin:0 0 10px;">Cole a conversa exportada (.txt) do grupo da adega para a IA extrair vendas, compras, preços, pagamentos e retiradas automaticamente!</p>
-        <textarea id="waTxt" rows="7" placeholder="10/12/2026 19:22 - Camila: Venda delivery: 6 long neck Heineken saiu por R$ 57,00 pix recebido"></textarea>
+        <p style="font-size:.86rem;color:var(--muted);margin:0 0 10px;">Selecione o arquivo <b>.txt</b> exportado do WhatsApp (Sem mídia) ou cole a conversa abaixo:</p>
+        <input type="file" accept=".txt" onchange="readWaFile(this)">
+        <textarea id="waTxt" rows="6" placeholder="10/12/2026 19:22 - Camila: Venda delivery: 6 long neck Heineken saiu por R$ 57,00 pix recebido"></textarea>
         <div class="grid-2">
           <button class="btn btn-sec" onclick="loadSampleWa()">📄 Carregar Exemplo</button>
           <button class="btn btn-primary" onclick="analyzeWa()">✨ Analisar com IA</button>
@@ -235,6 +269,7 @@ async function renderTab() {
     `;
     if (lastBatch) renderWaBatch();
   } else if (tab === 'mentor') {
+    if (u.role !== 'ADMIN') { el.innerHTML = '<div class="card">Recurso exclusivo da Dona (Admin).</div>'; return; }
     el.innerHTML = '<div class="card">Consultando sua Mentora de Negócios IA...</div>';
     try {
       const [adv, team] = await Promise.all([api('/ai-advisor/ask', { method: 'POST', body: '{}' }), api('/auth/team')]);
@@ -249,13 +284,37 @@ async function renderTab() {
         </div>
         <div class="card">
           <h3 style="margin:0 0 8px;font-size:1rem;">👥 Equipe & Acessos (${team.length})</h3>
-          ${team.map(m => `<div class="row"><div><b>${m.name}</b> <span class="badge">${m.role}</span><div style="font-size:.78rem;color:var(--muted);">${m.email}</div></div><div>${m.active?'🟢 Ativa':'🔴 Bloqueada'}</div></div>`).join('')}
+          ${team.map(m => `<div class="row"><div><b>${m.name}</b> <span class="badge">${m.role}</span><div style="font-size:.78rem;color:var(--muted);">${m.email}</div></div>${m.role==='STAFF' ? `<button class="btn btn-sm ${m.active?'btn-danger':'btn-ok'}" onclick="toggleStaff('${m.id}',${!m.active})">${m.active?'Bloquear':'Ativar'}</button>` : '<span>👑</span>'}</div>`).join('')}
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px;font-size:1rem;">➕ Cadastrar Funcionária (Com Acessos Controlados)</h3>
+          <input id="stName" placeholder="Nome da funcionária">
+          <input id="stEmail" type="email" placeholder="email@drinksstop.com.br">
+          <input id="stPass" type="password" placeholder="Senha inicial (mín. 6)">
+          <label class="chk"><input type="checkbox" id="pSale" checked> Pode registrar vendas</label>
+          <label class="chk"><input type="checkbox" id="pStock" checked> Pode ver estoque</label>
+          <label class="chk"><input type="checkbox" id="pBuy"> Pode lançar entrada de compras</label>
+          <label class="chk"><input type="checkbox" id="pCat"> Pode cadastrar/editar bebidas</label>
+          <button class="btn btn-primary" style="margin-top:8px;" onclick="addStaff()">Criar Acesso da Funcionária ✓</button>
         </div>
       `;
     } catch (e) { el.innerHTML = `<div class="card" style="color:var(--danger);">${e.message}</div>`; }
   }
 }
 
+async function addExpense() {
+  const cat = document.getElementById('eCat').value;
+  await api('/finance/expenses', {
+    method: 'POST',
+    body: JSON.stringify({
+      category: cat,
+      description: document.getElementById('eDesc').value || cat,
+      amount: Number(document.getElementById('eAmt').value),
+      isPersonal: cat === 'OWNER_DRAW'
+    })
+  });
+  renderTab();
+}
 async function calcPrice() {
   const r = await api('/finance/pricing-simulator', {
     method: 'POST',
@@ -263,7 +322,6 @@ async function calcPrice() {
   });
   document.getElementById('pRes').innerHTML = `<div class="alert">${r.tip}</div>`;
 }
-
 async function doSale() {
   const msg = document.getElementById('sMsg');
   try {
@@ -277,31 +335,51 @@ async function doSale() {
       })
     });
     msg.style.color = 'var(--success)'; msg.textContent = '✅ Venda registrada e estoque atualizado!';
+    setTimeout(renderTab, 700);
   } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = e.message; }
 }
-
+async function addEntry() {
+  await api('/inventory/stock-entries', {
+    method: 'POST',
+    body: JSON.stringify({
+      productId: document.getElementById('inProd').value,
+      packsQty: Number(document.getElementById('inPacks').value),
+      totalPaid: Number(document.getElementById('inPaid').value),
+      supplierName: document.getElementById('inSup').value
+    })
+  });
+  renderTab();
+}
 async function addProd() {
   await api('/inventory/products', {
     method: 'POST',
     body: JSON.stringify({
       name: document.getElementById('nName').value,
       category: document.getElementById('nCat').value,
+      unitsPerPack: Number(document.getElementById('nPack').value) || 12,
       costPrice: Number(document.getElementById('nCost').value),
       salePrice: Number(document.getElementById('nSale').value),
-      stockQty: 24, unitsPerPack: 12
+      stockQty: 24
     })
   });
   renderTab();
 }
-
+function readWaFile(inp) {
+  const file = inp.files && inp.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { document.getElementById('waTxt').value = reader.result; };
+  reader.readAsText(file, 'utf-8');
+}
 function loadSampleWa() {
   document.getElementById('waTxt').value = `10/12/2026 14:10 - Dona Drinksstop: Meninas, chegou compra da distribuidora: 24 long neck Heineken Long Neck por R$ 124,80
 10/12/2026 16:00 - Dona Drinksstop: Tabela nova: Heineken Long Neck tá saindo a R$ 9,50 cada
 10/12/2026 19:22 - Camila: Venda delivery: 6 long neck Heineken Long Neck saiu por R$ 57,00 pix recebido
+10/12/2026 20:05 - Camila: Pedido retirada balcão: 2 combos Combo Gin + Energetico R$ 110,00
 10/12/2026 22:10 - Dona Drinksstop: Paguei a diária da Camila R$ 120,00
+10/12/2026 22:15 - Dona Drinksstop: Paguei guia DAS MEI do mês R$ 75,90
 10/12/2026 22:20 - Dona Drinksstop: Retirei pra mim pro meu bolso R$ 150,00`;
 }
-
 async function analyzeWa() {
   lastBatch = await api('/whatsapp-import/analyze', {
     method: 'POST',
@@ -309,24 +387,48 @@ async function analyzeWa() {
   });
   renderWaBatch();
 }
-
+async function toggleWaItem(id, cur) {
+  const next = cur === 'REJECTED' ? 'APPROVED' : 'REJECTED';
+  await api(`/whatsapp-import/items/${id}`, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+  const item = lastBatch.items.find(x => x.id === id);
+  if (item) item.status = next;
+  renderWaBatch();
+}
 function renderWaBatch() {
   const box = document.getElementById('waRes');
   if (!box || !lastBatch) return;
   box.innerHTML = `
     <div class="card">
       <h3 style="margin:0 0 8px;">🔍 Revisão Antes de Migrar (${lastBatch.items.length} eventos · motor: ${lastBatch.providerUsed})</h3>
-      ${lastBatch.items.map(i => `<div class="row"><div><span class="badge">${i.itemType}</span> <b>${i.summary}</b></div></div>`).join('')}
-      <button class="btn btn-ok" style="margin-top:12px;" onclick="commitWa()">✅ Aprovar e Migrar Tudo para a Adega</button>
+      ${lastBatch.items.map(i => `<div class="row" style="opacity:${i.status==='REJECTED'?.45:1}"><div><span class="badge">${i.itemType}</span> <b>${i.summary}</b></div><button class="btn btn-sm ${i.status==='REJECTED'?'btn-ok':'btn-danger'}" onclick="toggleWaItem('${i.id}','${i.status}')">${i.status==='REJECTED'?'Manter':'Ignorar'}</button></div>`).join('')}
+      <button class="btn btn-ok" style="margin-top:12px;" onclick="commitWa()">✅ Confirmar e Migrar Aprovados para a Adega</button>
     </div>
   `;
 }
-
 async function commitWa() {
   const res = await api(`/whatsapp-import/${lastBatch.id}/commit`, { method: 'POST', body: JSON.stringify({ approveAllPending: true }) });
   alert(`🎉 Migração concluída! ${res.migratedTotal} registros importados (Vendas: ${res.salesCreated}, Compras: ${res.purchasesCreated}, Despesas: ${res.expensesCreated}).`);
   lastBatch = null;
   nav('owner');
+}
+async function addStaff() {
+  await api('/auth/staff', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: document.getElementById('stName').value,
+      email: document.getElementById('stEmail').value,
+      password: document.getElementById('stPass').value,
+      canRegisterSale: document.getElementById('pSale').checked,
+      canViewStock: document.getElementById('pStock').checked,
+      canRegisterPurchase: document.getElementById('pBuy').checked,
+      canManageCatalog: document.getElementById('pCat').checked
+    })
+  });
+  renderTab();
+}
+async function toggleStaff(id, active) {
+  await api(`/auth/staff/${id}/permissions`, { method: 'PATCH', body: JSON.stringify({ active }) });
+  renderTab();
 }
 
 function boot() {

@@ -1,0 +1,28 @@
+databases:
+  - name: drinksstop-db
+    plan: free
+    databaseName: drinksstop
+    user: drinksstop
+
+services:
+  - type: web
+    name: drinksstop-delivery
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "3001"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: drinksstop-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_PROVIDER
+        value: auto
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
